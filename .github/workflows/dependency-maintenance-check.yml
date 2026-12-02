@@ -22,8 +22,8 @@ jobs:
           import streamlit, requests, docx, xlsxwriter, reportlab
           from reportlab.pdfgen import canvas
           from reportlab.platypus import SimpleDocTemplate, Table
-          assert xlsxwriter.__version__ == '3.3.4'
-          assert reportlab.Version == '5.1.2'
+          assert xlsxwriter.__version__ == '3.3.5'
+          assert reportlab.Version == '5.1.3'
           rows = [['Lecteur', 'Présence'], ['Échantillon', 'Éligible']]
           x = io.BytesIO()
           with xlsxwriter.Workbook(x, {'in_memory': True}) as w:
