@@ -185,7 +185,7 @@ def render_liturgical_drafts_tab(state, persist_callback=None):
         "✨ Générer / actualiser la proposition",
         type="primary",
         disabled=not availability["available"],
-        use_container_width=True,
+        width="stretch",
     )
 
     session_key = f"liturgical_draft_session_{draft_key}"
@@ -281,7 +281,7 @@ def render_liturgical_drafts_tab(state, persist_callback=None):
 
     col_save, col_word = st.columns(2)
     with col_save:
-        if st.button("💾 Enregistrer le brouillon", use_container_width=True):
+        if st.button("💾 Enregistrer le brouillon", width="stretch"):
             stamp = datetime.now(APP_TIMEZONE).isoformat()
             drafts_store = saved_drafts(state)
             previous_draft = drafts_store.get(draft_key)
@@ -338,7 +338,7 @@ def render_liturgical_drafts_tab(state, persist_callback=None):
             data=word_data,
             file_name=f"monition_priere_universelle_{service_date.isoformat()}_SIMPLIFIE_V2.docx",
             mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            use_container_width=True,
+            width="stretch",
         )
 
     st.caption(

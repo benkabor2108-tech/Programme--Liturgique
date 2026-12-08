@@ -610,7 +610,7 @@ def render_whatsapp_automation_ready(state):
         "Élément": "Ordonnanceur externe mercredi/vendredi 18 h 30",
         "État": "Géré par GitHub Actions — envoi en pause 🔒",
     })
-    st.dataframe(checklist_rows, use_container_width=True, hide_index=True)
+    st.dataframe(checklist_rows, width="stretch", hide_index=True)
 
     sunday, row = next_published_sunday(state)
     if not row:
@@ -636,7 +636,7 @@ def render_whatsapp_automation_ready(state):
             "Cette simulation montre ce que l'automatisation devra envoyer. "
             "Elle n'appelle aucune API et n'envoie aucun message."
         )
-        st.dataframe(sim_rows, use_container_width=True, hide_index=True)
+        st.dataframe(sim_rows, width="stretch", hide_index=True)
 
         ready_jobs = [j for j in jobs if j["ready"] and not j["already_sent"]]
         st.success(
@@ -742,13 +742,13 @@ def render_whatsapp_template_editor(state):
 
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("↩️ Restaurer le modèle du mercredi", use_container_width=True):
+        if st.button("↩️ Restaurer le modèle du mercredi", width="stretch"):
             state.setdefault("whatsapp_templates", {})["mercredi"] = DEFAULT_WHATSAPP_TEMPLATES["mercredi"]
             st.session_state.liturgie_state = state
             if persist(show_success=False):
                 st.rerun()
     with col2:
-        if st.button("↩️ Restaurer le modèle du vendredi", use_container_width=True):
+        if st.button("↩️ Restaurer le modèle du vendredi", width="stretch"):
             state.setdefault("whatsapp_templates", {})["vendredi"] = DEFAULT_WHATSAPP_TEMPLATES["vendredi"]
             st.session_state.liturgie_state = state
             if persist(show_success=False):
@@ -896,7 +896,7 @@ def render_whatsapp_reminder_sender(state):
         if ready:
             ready_items.append((code, name, role, number, sent))
 
-    st.dataframe(preview_rows, use_container_width=True, hide_index=True)
+    st.dataframe(preview_rows, width="stretch", hide_index=True)
 
     if not ready_items:
         st.warning(
@@ -938,14 +938,14 @@ def render_whatsapp_reminder_sender(state):
             st.link_button(
                 f"📲 Ouvrir WhatsApp pour {name}",
                 url,
-                use_container_width=True,
+                width="stretch",
             )
 
             if not sent:
                 if st.button(
                     "✅ Marquer ce rappel comme envoyé",
                     key=f"wa_mark_sent_{next_day.isoformat()}_{reminder_kind}_{code}",
-                    use_container_width=True,
+                    width="stretch",
                 ):
                     mark_whatsapp_reminder_sent(state, next_day, reminder_kind, code, sent=True)
                     st.session_state.liturgie_state = state
@@ -956,7 +956,7 @@ def render_whatsapp_reminder_sender(state):
                 if st.button(
                     "↩️ Annuler le marquage d'envoi",
                     key=f"wa_unmark_sent_{next_day.isoformat()}_{reminder_kind}_{code}",
-                    use_container_width=True,
+                    width="stretch",
                 ):
                     mark_whatsapp_reminder_sent(state, next_day, reminder_kind, code, sent=False)
                     st.session_state.liturgie_state = state
@@ -2772,7 +2772,7 @@ def render_principal_adjoint_password_tools(state):
                 "Mot de passe": "À changer" if rec["must_change_password"] else "Personnel",
             })
         if rows:
-            st.dataframe(rows, use_container_width=True, hide_index=True)
+            st.dataframe(rows, width="stretch", hide_index=True)
         else:
             st.info("Aucun administrateur adjoint n'est encore configuré.")
 
@@ -2831,7 +2831,7 @@ def render_principal_adjoint_password_tools(state):
 
             col1, col2 = st.columns(2)
             with col1:
-                if st.button("🔄 Réinitialiser son mot de passe", key="reset_selected_adjoint", use_container_width=True):
+                if st.button("🔄 Réinitialiser son mot de passe", key="reset_selected_adjoint", width="stretch"):
                     temporary = provisional_password()
                     set_adjoint_password(
                         state,
@@ -2851,7 +2851,7 @@ def render_principal_adjoint_password_tools(state):
 
             with col2:
                 action_label = "⛔ Désactiver son accès" if selected["active"] else "✅ Réactiver son accès"
-                if st.button(action_label, key="toggle_selected_adjoint", use_container_width=True):
+                if st.button(action_label, key="toggle_selected_adjoint", width="stretch"):
                     ok, message = set_adjoint_active(
                         state,
                         selected_id,
@@ -3100,7 +3100,7 @@ with guide_tab:
 
     st.subheader("🔗 Lien officiel à conserver et à transmettre")
     st.code(APP_PUBLIC_URL, language=None)
-    st.link_button("Ouvrir le lien officiel", APP_PUBLIC_URL, use_container_width=True)
+    st.link_button("Ouvrir le lien officiel", APP_PUBLIC_URL, width="stretch")
 
     share_text = (
         "Bonjour à tous 🙏\n\n"
@@ -3119,7 +3119,7 @@ with guide_tab:
     st.link_button(
         "📤 Partager l'application sur WhatsApp",
         whatsapp_share_url,
-        use_container_width=True,
+        width="stretch",
     )
 
     st.caption(
@@ -3229,7 +3229,7 @@ with members_tab:
                     "Catégorie": label,
                     "Statut": "Actif" if state.get("active", {}).get(code, True) else "Absent",
                 })
-        st.dataframe(member_view, use_container_width=True, hide_index=True)
+        st.dataframe(member_view, width="stretch", hide_index=True)
     else:
         st.info(
             "La disponibilité agit sur les prochaines générations : un membre marqué Absent est exclu automatiquement. "
@@ -3487,7 +3487,7 @@ with attendance_tab:
                         st.error(message)
             else:
                 st.info("La feuille est visible en consultation. Seuls les administrateurs peuvent la renseigner.")
-                st.dataframe(attendance_sheet_rows(current_sheet), use_container_width=True, hide_index=True)
+                st.dataframe(attendance_sheet_rows(current_sheet), width="stretch", hide_index=True)
         elif not CAN_EDIT_ATTENDANCE:
             st.info("La feuille sera créée automatiquement lorsqu'un administrateur ouvrira l'application pendant la fenêtre de saisie.")
     else:
@@ -3502,7 +3502,7 @@ with attendance_tab:
                 "Seul l'administrateur principal peut corriger une ancienne feuille."
             )
         if current_sheet:
-            st.dataframe(attendance_sheet_rows(current_sheet), use_container_width=True, hide_index=True)
+            st.dataframe(attendance_sheet_rows(current_sheet), width="stretch", hide_index=True)
 
     st.divider()
     st.markdown("### 📊 Cycle de présences et éligibilité du mois suivant")
@@ -3568,9 +3568,9 @@ with attendance_tab:
 
     st.markdown("#### Liste mensuelle de présence — " + target_label)
     st.caption("P = présent · J = absence justifiée comptée · A = absence non justifiée · — = non renseigné. Observation définitive après clôture du cycle et au moins deux feuilles.")
-    st.dataframe(attendance_monthly_matrix_rows(state, target_year, target_month, eligibility), use_container_width=True, hide_index=True)
+    st.dataframe(attendance_monthly_matrix_rows(state, target_year, target_month, eligibility), width="stretch", hide_index=True)
     with st.expander("Voir le détail des critères P / J / A"):
-        st.dataframe(eligibility_rows, use_container_width=True, hide_index=True)
+        st.dataframe(eligibility_rows, width="stretch", hide_index=True)
 
     st.divider()
     st.markdown("### 🗂️ Anciennes feuilles")
@@ -3595,7 +3595,7 @@ with attendance_tab:
         )
         selected_sheet = state.get("attendance", {}).get(selected_key, {})
         selected_day = date.fromisoformat(selected_key)
-        st.dataframe(attendance_sheet_rows(selected_sheet), use_container_width=True, hide_index=True)
+        st.dataframe(attendance_sheet_rows(selected_sheet), width="stretch", hide_index=True)
         if selected_sheet.get("updated_at"):
             st.caption(
                 f"Dernière modification : {selected_sheet.get('updated_by', '—')} · "
@@ -3844,7 +3844,7 @@ with generate_tab:
                 with st.expander("Voir les lecteurs non éligibles"):
                     st.dataframe(
                         [row for row in attendance_check_rows if row["Éligible"] == "⛔ Non"],
-                        use_container_width=True,
+                        width="stretch",
                         hide_index=True,
                     )
         elif attendance_check["sheet_count"] > 0:
@@ -3896,7 +3896,7 @@ with generate_tab:
                         }
                         for d in month_sundays
                     ],
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                 )
                 if preview_errors:
@@ -3947,7 +3947,7 @@ with generate_tab:
             show_mobile_program(st.session_state.last_rows)
             display_rows = flat_rows(st.session_state.last_rows)
             with st.expander("🖥️ Tableau complet"):
-                st.dataframe(display_rows, use_container_width=True, hide_index=True)
+                st.dataframe(display_rows, width="stretch", hide_index=True)
 
             st.download_button(
                 "📝 Télécharger le programme — Word",
@@ -3991,7 +3991,7 @@ with generate_tab:
 
         st.subheader("5. Contrôle de la rotation")
         control = rotation_rows(state)
-        st.dataframe(control, use_container_width=True, hide_index=True)
+        st.dataframe(control, width="stretch", hide_index=True)
 
 with history_tab:
     st.subheader("🕘 Historique")
@@ -3999,7 +3999,7 @@ with history_tab:
     if history:
         show_mobile_program(history)
         with st.expander("🖥️ Tableau complet de l'historique"):
-            st.dataframe(flat_rows(history), use_container_width=True, hide_index=True)
+            st.dataframe(flat_rows(history), width="stretch", hide_index=True)
         h_xlsx, h_pdf = st.columns(2)
         with h_xlsx:
             st.download_button(
