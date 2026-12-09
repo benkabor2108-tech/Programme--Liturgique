@@ -13,11 +13,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.14
+      - name: Set up Python 3.14.11
         uses: actions/setup-python@v5
         with:
-          python-version: "3.14"
+          python-version: "3.14.11"
           cache: pip
+
+      - name: Verify exact Python runtime
+        run: python -c "import sys; assert sys.version_info[:3] == (3, 14, 11), sys.version; print(sys.version)"
 
       - name: Install dependencies
         run: |
