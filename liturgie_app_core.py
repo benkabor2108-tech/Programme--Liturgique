@@ -3286,18 +3286,24 @@ with members_tab:
 
         st.divider()
         st.subheader("➕ Ajouter un nouveau membre")
-        with st.form("add_member_form", clear_on_submit=True):
+        if st.session_state.get("member_add_notice"):
+            st.success(st.session_state.pop("member_add_notice"))
+        with st.form("add_member_form", clear_on_submit=False):
             new_lang_label = st.radio("Catégorie", ["Francophone", "Mooréphone"], horizontal=True)
             new_name = st.text_input("Nom du nouveau membre")
             add_clicked = st.form_submit_button("➕ Ajouter comme membre actif", type="primary")
         if add_clicked:
             new_lang = "FR" if new_lang_label == "Francophone" else "MO"
-            ok, message, _ = add_member(state, new_lang, new_name)
+            candidate = deepcopy(state)
+            ok, message, _ = add_member(candidate, new_lang, new_name)
             if ok:
-                st.session_state.liturgie_state = state
-                if persist(show_success=False):
-                    st.success(message)
+                st.session_state.liturgie_state = candidate
+                if persist(show_success=True):
+                    st.session_state.member_add_notice = message
                     st.rerun()
+                else:
+                    st.session_state.liturgie_state = state
+                    st.warning("Ajout non confirmé. Actualisez depuis Supabase avant de réessayer.")
             else:
                 st.error(message)
 
