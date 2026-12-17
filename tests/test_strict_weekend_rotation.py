@@ -1,0 +1,33 @@
+import unittest
+from datetime import date, timedelta
+from bilingual_weekends import plan_language, validate_service_day_rotation
+import random
+
+class StrictRotationTests(unittest.TestCase):
+    def test_five_weekends(self):
+        codes = ["F1", "F2", "F3", "F4"]
+        state = {"people": {c: {} for c in codes}}
+        dates = [date(2027, 1, 2) + timedelta(days=7*w+d)
+                 for w in range(5) for d in (0, 1)]
+        plan = plan_language(state, "FR", dates, lambda *args: codes, {}, random.Random(1))
+        previous = {}
+        for day in dates:
+            for role, code in enumerate(plan[day]):
+                if code in previous:
+                    self.assertNotEqual(previous[code][0], day.weekday())
+                    self.assertNotEqual(previous[code][1], role)
+                previous[code] = (day.weekday(), role)
+        for i in range(0, 10, 2):
+            self.assertEqual(len(set(plan[dates[i]] + plan[dates[i+1]])), 4)
+
+    def test_impossible(self):
+        codes = ["F1", "F2", "F3", "F4"]
+        state = {"people": {c: {"next_role": "LECTURE"} for c in codes}}
+        with self.assertRaises(ValueError):
+            plan_language(state, "FR", [date(2027, 1, 2)], lambda *args: codes, {}, random.Random(1))
+
+    def test_cross_month(self):
+        prior = [{"date": "2026-12-26", "codes": {"r1": "F1"}}]
+        with self.assertRaises(ValueError):
+            validate_service_day_rotation([{"date": "2027-01-02", "codes": {"f_mon": "F1"}}], prior)
+        self.assertTrue(validate_service_day_rotation([{"date": "2027-01-03", "codes": {"f_mon": "F1"}}], prior))
