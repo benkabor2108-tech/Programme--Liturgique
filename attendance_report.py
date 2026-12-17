@@ -100,6 +100,13 @@ def attendance_pdf_bytes(state, year, month, generated_at=None):
         if cycle_start <= day <= cycle_end and day <= today:
             sheets.append((day, sheet))
     sheets.sort(key=lambda item: item[0])
+    recorded_count = len(sheets)
+    by_day = dict(sheets)
+    for offset in range((cycle_end - cycle_start).days + 1):
+        day = cycle_start + timedelta(days=offset)
+        if day.weekday() == 5:
+            by_day.setdefault(day, {})
+    sheets = sorted(by_day.items())
     roster = state.get("roster", {}) or {}
     codes = list(dict.fromkeys(
         list(roster.get("FR", [])) + list(roster.get("MO", []))
@@ -141,7 +148,7 @@ def attendance_pdf_bytes(state, year, month, generated_at=None):
     story = [Paragraph(title, title_style)]
     story.append(Paragraph(
         f"État extrait le {generated_at.strftime('%d/%m/%Y à %H:%M')} · "
-        f"{len(sheets)} feuille(s) du cycle · "
+        f"{recorded_count} feuille(s) enregistrée(s) / {len(sheets)} dates · "
         f"Cycle du {cycle_start.strftime('%d/%m/%Y')} au {cycle_end.strftime('%d/%m/%Y')}",
         note_style
     ))
@@ -199,7 +206,7 @@ def attendance_pdf_bytes(state, year, month, generated_at=None):
            "À confirmer : cycle non clôturé ou moins de 2 feuilles enregistrées."),
         note_style
     ))
-    if not sheets:
+    if not recorded_count:
         story.append(Paragraph(
             "Aucune feuille de présence enregistrée pour ce cycle.", note_style
         ))
