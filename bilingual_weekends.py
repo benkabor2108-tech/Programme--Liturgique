@@ -74,6 +74,51 @@ def weekend_dates(sundays, year, month):
     return dates
 
 
+def plan_language(state, lang, dates, programmable_codes, last_day, rng):
+    """Recherche avec retour arrière, sans relâcher les contraintes."""
+    from itertools import product
+    from functools import lru_cache
+    pools = [tuple(programmable_codes(state, lang, d)) for d in dates]
+    codes = sorted(set(c for pool in pools for c in pool))
+    index = {c: i for i, c in enumerate(codes)}
+    initial = tuple((last_day.get(c, -1), state["people"][c].get("next_role") or "",
+                     state["people"][c].get("reading_count", 0) + state["people"][c].get("monition_count", 0),
+                     state["people"][c].get("last_service") or "") for c in codes)
+    tie = {c: rng.random() for c in codes}
+    visits = 0
+
+    @lru_cache(maxsize=100000)
+    def search(i, status, used):
+        nonlocal visits
+        visits += 1
+        if visits > 100000:
+            raise ValueError(f"Recherche de rotation {lang} : limite atteinte, aucune publication.")
+        if i == len(dates):
+            return ()
+        day = dates[i]
+        if day.weekday() == 5:
+            used = ()
+        def candidates(role):
+            return sorted((c for c in pools[i] if c not in used
+                           and status[index[c]][0] != day.weekday()
+                           and status[index[c]][1] in ("", role)),
+                          key=lambda c: (status[index[c]][2], status[index[c]][3], tie[c]))
+        for reader, monition in product(candidates("LECTURE"), candidates("MONITION")):
+            if reader == monition:
+                continue
+            updated = list(status)
+            for c, next_role in ((reader, "MONITION"), (monition, "LECTURE")):
+                updated[index[c]] = (day.weekday(), next_role, status[index[c]][2]+1, day.isoformat())
+            tail = search(i+1, tuple(updated), tuple(sorted(set(used) | {reader, monition})))
+            if tail is not None:
+                return ((reader, monition),) + tail
+        return None
+    result = search(0, initial, ())
+    if result is None:
+        raise ValueError(f"Rotation stricte impossible pour {lang} avec les membres disponibles et leurs derniers passages.")
+    return dict(zip(dates, result))
+
+
 def generate_bilingual_weekends(state, year, month, refs, seed, sundays,
                                 normalize_state, programmable_codes, assign):
     """Retourne (lignes, état simulé). Ne sauvegarde ni ne publie rien."""
@@ -93,6 +138,7 @@ def generate_bilingual_weekends(state, year, month, refs, seed, sundays,
                 if code:
                     last_day[code] = day.weekday()
     rng = random.Random(seed + year * 100 + month)
+    plans = {lang: plan_language(working, lang, dates, programmable_codes, last_day, rng) for lang in ("FR", "MO")}
     rows = []
     previous_pairs = {frozenset(pair) for pair in working.get("reading_pairs", []) if len(pair) == 2}
     # Continue alternation from the latest active published weekend, even across years.
@@ -114,42 +160,9 @@ def generate_bilingual_weekends(state, year, month, refs, seed, sundays,
             raise ValueError(f"Références bibliques incomplètes pour {sunday.isoformat()}.")
         for service_day, label in ((sunday - timedelta(days=1), "Samedi soir"),
                                    (sunday, "Dimanche")):
-            available = {}
-            for lang in ("FR", "MO"):
-                available[lang] = [
-                    c for c in programmable_codes(working, lang, sunday)
-                    if c not in used_weekend
-                    and last_day.get(c) != service_day.weekday()
-                ]
-                if len(available[lang]) < 2:
-                    raise ValueError(
-                        f"Effectif insuffisant pour {label} du {service_day.isoformat()} "
-                        f"({lang}). Éviter un doublon exige au moins quatre personnes "
-                        "par langue sur le week-end."
-                    )
             chosen = {}
             for lang in ("FR", "MO"):
-                readers = [c for c in available[lang]
-                           if working["people"][c].get("next_role") in (None, "LECTURE")]
-                if not readers:
-                    raise ValueError(f"Aucun lecteur {lang} compatible avec l'alternance.")
-                other_lang = "MO" if lang == "FR" else "FR"
-                partner = chosen.get(other_lang + "_read")
-                readers.sort(key=lambda c: (
-                    int(partner is not None and frozenset((c, partner)) in previous_pairs),
-                    working["people"][c].get("reading_count", 0),
-                    working["people"][c].get("last_service") or "", rng.random()))
-                chosen[lang + "_read"] = readers[0]
-                available[lang].remove(readers[0])
-                monitions = [c for c in available[lang]
-                             if working["people"][c].get("next_role") in (None, "MONITION")]
-                if not monitions:
-                    raise ValueError(f"Aucune monition {lang} compatible avec l'alternance.")
-                monitions.sort(key=lambda c: (
-                    working["people"][c].get("monition_count", 0),
-                    working["people"][c].get("last_service") or "", rng.random()))
-                chosen[lang + "_mon"] = monitions[0]
-                available[lang].remove(monitions[0])
+                chosen[lang + "_read"], chosen[lang + "_mon"] = plans[lang][service_day]
             r1, r2 = (chosen["FR_read"], chosen["MO_read"]) if first == "FR" else (
                 chosen["MO_read"], chosen["FR_read"])
             codes = {
