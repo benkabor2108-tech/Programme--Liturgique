@@ -6,6 +6,11 @@ from history_protection import is_history_row_active
 
 
 
+def transition_exception(before, after):
+    """Exception unique autorisée : premier passage de janvier 2027."""
+    return before < date(2027, 1, 1) and date(2027, 1, 1) <= after < date(2027, 2, 1)
+
+
 def validate_service_day_rotation(rows, history=()):
     """Contrôle chronologique individuel, sans modifier l'historique."""
     last = {}
@@ -18,7 +23,7 @@ def validate_service_day_rotation(rows, history=()):
         for key in ("r1", "r2", "f_mon", "m_mon"):
             code = (row.get("codes") or {}).get(key)
             if code:
-                last[code] = day.weekday()
+                last[code] = day
     for row in sorted(rows, key=lambda r: r["date"]):
         day = date.fromisoformat(row["date"])
         if day.weekday() not in (5, 6):
@@ -27,9 +32,9 @@ def validate_service_day_rotation(rows, history=()):
             code = (row.get("codes") or {}).get(key)
             if not code:
                 continue
-            if last.get(code) == day.weekday():
+            if code in last and last[code].weekday() == day.weekday() and not transition_exception(last[code], day):
                 raise ValueError(f"Rotation samedi/dimanche non respectée : {code}, {day.isoformat()}.")
-            last[code] = day.weekday()
+            last[code] = day
     return True
 
 
@@ -50,7 +55,7 @@ def rotation_violations(history):
             code = (row.get("codes") or {}).get(key)
             if not code:
                 continue
-            if code in last and last[code].weekday() == day.weekday():
+            if code in last and last[code].weekday() == day.weekday() and not transition_exception(last[code], day):
                 violations.add((code, last[code].isoformat(), day.isoformat()))
             last[code] = day
     return violations
@@ -196,6 +201,8 @@ def generate_bilingual_weekends(state, year, month, refs, seed, sundays,
                 code = (row.get("codes") or {}).get(key)
                 if code:
                     last_day[code] = day.weekday()
+    if (year, month) == (2027, 1):
+        last_day.clear()  # Exception initiale autorisée, rôles conservés.
     rng = random.Random(seed + year * 100 + month)
     plans = {}
     plans["FR"] = plan_language(working, "FR", dates, programmable_codes, last_day, rng)
