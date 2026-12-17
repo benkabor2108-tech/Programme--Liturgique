@@ -33,6 +33,38 @@ def validate_service_day_rotation(rows, history=()):
     return True
 
 
+def rotation_violations(history):
+    """Identifie les transitions invalides dans les lignes actives."""
+    last = {}
+    violations = set()
+    for row in sorted(history, key=lambda r: str(r.get("date", ""))):
+        if not is_history_row_active(row):
+            continue
+        try:
+            day = date.fromisoformat(row["date"])
+        except (KeyError, ValueError, TypeError):
+            continue
+        if day.weekday() not in (5, 6):
+            continue
+        for key in ("r1", "r2", "f_mon", "m_mon"):
+            code = (row.get("codes") or {}).get(key)
+            if not code:
+                continue
+            if code in last and last[code].weekday() == day.weekday():
+                violations.add((code, last[code].isoformat(), day.isoformat()))
+            last[code] = day
+    return violations
+
+
+def validate_rotation_change(previous, proposed):
+    """Bloque les nouvelles violations sans réécrire les anciennes."""
+    new = rotation_violations(proposed) - rotation_violations(previous)
+    if new:
+        code, before, after = sorted(new)[0]
+        raise ValueError(f"Rotation samedi/dimanche : {code}, {before} puis {after}.")
+    return True
+
+
 def validate_bilingual_rows(rows):
     """Refuse toute célébration incomplète avant son enregistrement."""
     weekend_languages = {}
