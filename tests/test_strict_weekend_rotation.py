@@ -40,3 +40,10 @@ class StrictRotationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_rotation_change(old, old + [{"date": "2027-01-02", "codes": {"r1": "F1"}}])
         self.assertTrue(validate_rotation_change(old, old + [{"date": "2027-01-03", "codes": {"r1": "F1"}}]))
+
+    def test_diagnostic_january_mo(self):
+        codes = ["M1", "M4", "M10", "M11"]
+        state = {"people": {c: {"next_role": "MONITION" if c in ("M4", "M10") else "LECTURE"} for c in codes}}
+        last = {"M1": 5, "M4": 6, "M10": 5, "M11": 5}
+        with self.assertRaisesRegex(ValueError, r"MO.*02/01/2027.*Lecture : candidats compatibles = aucun"):
+            plan_language(state, "MO", [date(2027, 1, 2)], lambda *args: codes, last, random.Random(1))
