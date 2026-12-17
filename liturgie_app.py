@@ -328,16 +328,34 @@ def save_remote_state(state):
 
     try:
         from bilingual_weekends import validate_bilingual_rows
-        grouped = {}
-        for row in active_history_rows(state.get("history", [])):
-            key = row.get("liturgical_date")
-            if key:
-                grouped.setdefault(str(key), []).append(row)
-        for weekend_rows in grouped.values():
+        remote_state, remote_revision, _ = load_state_record(
+            url, api_key, state_key, timeout=15,
+        )
+        if remote_revision != expected_revision:
+            raise StateConflictError("Révision distante modifiée")
+        def grouped_history(payload):
+            grouped = {}
+            for row in active_history_rows(payload.get("history", [])):
+                key = row.get("liturgical_date")
+                if key:
+                    grouped.setdefault(str(key), []).append(row)
+            return grouped
+        previous = grouped_history(remote_state)
+        for key, weekend_rows in grouped_history(state).items():
             if len(weekend_rows) == 2:
-                validate_bilingual_rows(weekend_rows)
+                try:
+                    validate_bilingual_rows(weekend_rows)
+                except (ValueError, KeyError):
+                    if weekend_rows != previous.get(key):
+                        raise
+    except StateConflictError:
+        st.session_state.supabase_conflict = True
+        return False, "Conflit de révision : rechargez les données avant de sauvegarder."
     except (ValueError, KeyError) as exc:
         return False, "Sauvegarde bloquée : langues incohérentes. " + str(exc)
+
+    except Exception as exc:
+        return False, f"Vérification distante impossible : {exc}"
 
     try:
         new_revision = save_state_if_revision(
