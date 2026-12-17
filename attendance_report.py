@@ -1,12 +1,13 @@
 """Export PDF A4 des présences mensuelles."""
 import io
+from xml.sax.saxutils import escape
 from datetime import date, datetime, timedelta
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Flowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 MONTHS = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"]
 
@@ -83,6 +84,19 @@ def _eligibility_for_next_month(state, year, month, today):
     return cycle, enforced, start, end
 
 
+class StatusPill(Flowable):
+    def __init__(self, label, bg, fg, width=35):
+        super().__init__()
+        self.label, self.bg, self.fg = label, bg, fg
+        self.width, self.height = width, 10
+    def draw(self):
+        c = self.canv
+        c.setFillColor(colors.HexColor(self.bg))
+        c.roundRect(0, 0, self.width, self.height, 5, fill=1, stroke=0)
+        c.setFillColor(colors.HexColor(self.fg))
+        c.setFont("Helvetica-Bold", 7)
+        c.drawCentredString(self.width/2, 2.5, self.label)
+
 def attendance_pdf_bytes(state, year, month, generated_at=None):
     generated_at = generated_at or datetime.now()
     today = generated_at.date()
@@ -134,18 +148,18 @@ def attendance_pdf_bytes(state, year, month, generated_at=None):
     )
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle("AttendanceTitle", parent=styles["Title"],
-        fontName="Helvetica-Bold", fontSize=14, leading=17,
+        fontName="Helvetica-Bold", fontSize=15, leading=18, textColor=colors.white,
         alignment=TA_CENTER, spaceAfter=2*mm)
     note_style = ParagraphStyle("AttendanceNote", parent=styles["Normal"],
         fontSize=7.2, leading=9, alignment=TA_CENTER,
         textColor=colors.HexColor("#4B5563"))
     head_style = ParagraphStyle("AttendanceHead", parent=styles["Normal"],
-        fontName="Helvetica-Bold", fontSize=7, leading=9, alignment=TA_CENTER)
+        fontName="Helvetica-Bold", fontSize=7, leading=9, alignment=TA_CENTER, textColor=colors.white)
     cell_style = ParagraphStyle("AttendanceCell", parent=styles["Normal"],
         fontSize=7.2, leading=9)
     center_style = ParagraphStyle("AttendanceCenter", parent=cell_style, alignment=TA_CENTER)
 
-    story = [Paragraph(title, title_style)]
+    story = [Table([[Paragraph("LISTE DE PRÉSENCE", title_style), Paragraph(f"Programme liturgique de {MONTHS[month-1]} {year}", head_style)]], colWidths=[138.5*mm,138.5*mm], style=TableStyle([("BACKGROUND",(0,0),(-1,-1),colors.HexColor("#172F46")),("LINEBEFORE",(0,0),(0,0),4,colors.HexColor("#20B8B2")),("VALIGN",(0,0),(-1,-1),"MIDDLE"),("TOPPADDING",(0,0),(-1,-1),8),("BOTTOMPADDING",(0,0),(-1,-1),8)]))]
     story.append(Paragraph(
         f"État extrait le {generated_at.strftime('%d/%m/%Y à %H:%M')} · "
         f"{recorded_count} feuille(s) enregistrée(s) / {len(sheets)} dates · "
@@ -154,11 +168,18 @@ def attendance_pdf_bytes(state, year, month, generated_at=None):
     ))
     story.append(Spacer(1, 3*mm))
 
-    headers = [Paragraph("Nom", head_style), Paragraph("Langue", head_style)]
+    headers = [Paragraph("N°", head_style), Paragraph("Nom et prénom", head_style), Paragraph("Langue", head_style)]
     headers += [Paragraph(day.strftime("%d/%m"), head_style) for day, _ in sheets]
     headers += [Paragraph("Total (P + J)", head_style), Paragraph("Observation", head_style)]
     data = [headers]
-    for row in rows:
+    sections = []
+    last_lang = None
+    for number, row in enumerate(rows, 1):
+        if row["lang"] != last_lang:
+            last_lang = row["lang"]
+            sections.append(len(data))
+            label = "FRANCOPHONES" if last_lang == "FR" else "MOORÉPHONES"
+            data.append([Paragraph(f"<b>{label} · {sum(r['lang']==last_lang for r in rows)} lecteurs</b>", cell_style)] + [""]*(len(headers)-1))
         code = row["code"]
         p = j = 0
         for sheet in cycle:
@@ -168,30 +189,32 @@ def attendance_pdf_bytes(state, year, month, generated_at=None):
         eligible = p + j >= 2 and j < 3
         observation = ("Éligible" if eligible else "Non éligible") if enforced else "À confirmer"
         data.append([
-            Paragraph(str(row["name"]), center_style),
+            Paragraph(str(number), center_style),
+            Paragraph(escape(str(row["name"])), cell_style),
             Paragraph("Français" if row["lang"] == "FR" else "Mooré", center_style),
-            *[Paragraph(v, center_style) for v in row["statuses"]],
+            *[StatusPill(v, *{"P":("#DCFCE7","#166534"),"J":("#FEF3C7","#92400E"),"A":("#FEE2E2","#991B1B"),"—":("#F1F5F9","#64748B")}[v], width=25) for v in row["statuses"]],
             Paragraph(str(row["P+J"]), center_style),
-            Paragraph(observation, center_style),
+            StatusPill(observation, *(("#DCFCE7","#166534") if observation=="Éligible" else ("#FEE2E2","#991B1B") if observation=="Non éligible" else ("#FEF3C7","#92400E")), width=78),
         ])
 
     available = 277*mm
     name_w, lang_w, total_w, observation_w = 59*mm, 27*mm, 26*mm, 35*mm
     date_count = len(sheets)
-    date_w = (available - name_w - lang_w - total_w - observation_w) / max(1, date_count)
-    widths = [name_w, lang_w] + [date_w]*date_count + [total_w, observation_w]
+    date_w = (available - 9*mm - name_w - lang_w - total_w - observation_w) / max(1, date_count)
+    widths = [9*mm, name_w, lang_w] + [date_w]*date_count + [total_w, observation_w]
     table = Table(data, colWidths=widths, repeatRows=1, hAlign="CENTER")
     table.setStyle(TableStyle([
-        ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#DCEAF7")),
+        ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#24465D")),
         ("TEXTCOLOR", (0,0), (-1,0), colors.HexColor("#1F2937")),
-        ("GRID", (0,0), (-1,-1), 0.4, colors.HexColor("#9CA3AF")),
+        ("GRID", (0,0), (-1,-1), 0.4, colors.HexColor("#D5DFE6")),
         ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
         ("LEFTPADDING", (0,0), (-1,-1), 3),
         ("RIGHTPADDING", (0,0), (-1,-1), 3),
-        ("TOPPADDING", (0,0), (-1,-1), 3),
-        ("BOTTOMPADDING", (0,0), (-1,-1), 3),
+        ("TOPPADDING", (0,0), (-1,-1), 2),
+        ("BOTTOMPADDING", (0,0), (-1,-1), 2),
         ("ROWBACKGROUNDS", (0,1), (-1,-1), [colors.white, colors.HexColor("#F8FAFC")]),
     ]))
+    table.setStyle(TableStyle([("ALIGN",(3,1),(-1,-1),"CENTER")] + [cmd for idx in sections for cmd in [("SPAN",(0,idx),(-1,idx)),("BACKGROUND",(0,idx),(-1,idx),colors.HexColor("#E5F4F3" if idx==sections[0] else "#F7EEDB"))]]))
     story.extend([table, Spacer(1, 3*mm)])
     story.append(Paragraph(
         "P = présent · J = absence justifiée comptabilisée · A = absence non justifiée · "
