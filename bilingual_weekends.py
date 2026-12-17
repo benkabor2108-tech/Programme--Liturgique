@@ -118,6 +118,7 @@ def plan_language(state, lang, dates, programmable_codes, last_day, rng):
                      state["people"][c].get("last_service") or "") for c in codes)
     tie = {c: rng.random() for c in codes}
     visits = 0
+    deepest = [-1, '']
 
     @lru_cache(maxsize=100000)
     def search(i, status, used):
@@ -135,7 +136,21 @@ def plan_language(state, lang, dates, programmable_codes, last_day, rng):
                            and status[index[c]][0] != day.weekday()
                            and status[index[c]][1] in ("", role)),
                           key=lambda c: (status[index[c]][2], status[index[c]][3], tie[c]))
-        for reader, monition in product(candidates("LECTURE"), candidates("MONITION")):
+        readers, monitions = candidates("LECTURE"), candidates("MONITION")
+        if not any(r != m for r in readers for m in monitions):
+            if i > deepest[0]:
+                def describe(role, available):
+                    names = state.get("names", {})
+                    roster = state.get("roster", {}).get(lang, codes)
+                    excluded = [names.get(c, c) for c in roster if c not in pools[i]]
+                    return (f"{role} : candidats compatibles = "
+                            + (", ".join(names.get(c, c) for c in available) or "aucun")
+                            + "; hors vivier programmable = "
+                            + (", ".join(excluded) or "aucun"))
+                deepest[:] = [i, f"{day.strftime('%d/%m/%Y')} ({'samedi' if day.weekday() == 5 else 'dimanche'}) : "
+                              + describe("Lecture", readers) + " | "
+                              + describe("Monition + P.U.", monitions)]
+        for reader, monition in product(readers, monitions):
             if reader == monition:
                 continue
             updated = list(status)
@@ -147,7 +162,7 @@ def plan_language(state, lang, dates, programmable_codes, last_day, rng):
         return None
     result = search(0, initial, ())
     if result is None:
-        raise ValueError(f"Rotation stricte impossible pour {lang} avec les membres disponibles et leurs derniers passages.")
+        raise ValueError(f"Rotation stricte impossible pour {lang}. Blocage rencontré : {deepest[1]}. Vérifiez les présences, disponibilités et dernières affectations ; aucune dérogation automatique.")
     return dict(zip(dates, result))
 
 
