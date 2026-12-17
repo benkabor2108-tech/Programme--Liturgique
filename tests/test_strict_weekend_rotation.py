@@ -55,3 +55,23 @@ class StrictRotationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_service_day_rotation([{"date": "2027-02-06", "codes": {"f_mon": "F1"}}], prior)
         self.assertTrue(validate_service_day_rotation([{"date": "2027-02-07", "codes": {"f_mon": "F1"}}], prior))
+
+    def test_full_january_eligible_roster(self):
+        from bilingual_weekends import generate_bilingual_weekends
+        fr = ["F1","F2","F3","F5","F7","F8","F9","F13"]
+        mo = ["M1","M4","M10","M11"]
+        readers = {"F2","F3","F9","F13","M1","M11"}
+        state = {"people": {c: {"next_role": "LECTURE" if c in readers else "MONITION"} for c in fr+mo},
+                 "names": {c:c for c in fr+mo}, "history": [], "reading_pairs": [], "monition_pairs": []}
+        sundays = [date(2027,1,3)+timedelta(days=7*i) for i in range(5)]
+        refs = {d.isoformat(): {"r1":"test","r2":"test","ev":"test"} for d in sundays}
+        def assign(s,c,role,day):
+            s["people"][c]["next_role"] = "MONITION" if role == "LECTURE" else "LECTURE"
+        rows, result = generate_bilingual_weekends(state,2027,1,refs,2026,lambda *a:sundays,
+                     lambda s:s,lambda s,lang,d: fr if lang=="FR" else mo,assign)
+        self.assertEqual(len(rows),10)
+        self.assertEqual(sum(len(r["codes"]) for r in rows),40)
+        self.assertEqual(state["history"],[])
+        self.assertTrue(validate_service_day_rotation(rows))
+        for i in range(0,10,2):
+            self.assertEqual(len(set(rows[i]["codes"].values()) | set(rows[i+1]["codes"].values())),8)
