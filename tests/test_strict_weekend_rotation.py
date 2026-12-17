@@ -28,8 +28,9 @@ class StrictRotationTests(unittest.TestCase):
 
     def test_cross_month(self):
         prior = [{"date": "2026-12-26", "codes": {"r1": "F1"}}]
+        self.assertTrue(validate_service_day_rotation([{"date": "2027-01-02", "codes": {"f_mon": "F1"}}], prior))
         with self.assertRaises(ValueError):
-            validate_service_day_rotation([{"date": "2027-01-02", "codes": {"f_mon": "F1"}}], prior)
+            validate_service_day_rotation([{"date": "2027-01-02", "codes": {"f_mon": "F1"}}, {"date": "2027-01-09", "codes": {"r1": "F1"}}], prior)
         self.assertTrue(validate_service_day_rotation([{"date": "2027-01-03", "codes": {"f_mon": "F1"}}], prior))
 
     def test_preserve_legacy_violations(self):
@@ -37,8 +38,9 @@ class StrictRotationTests(unittest.TestCase):
         old = [{"date": "2026-12-19", "codes": {"r1": "F1"}},
                {"date": "2026-12-26", "codes": {"f_mon": "F1"}}]
         self.assertTrue(validate_rotation_change(old, old))
+        self.assertTrue(validate_rotation_change(old, old + [{"date": "2027-01-02", "codes": {"r1": "F1"}}]))
         with self.assertRaises(ValueError):
-            validate_rotation_change(old, old + [{"date": "2027-01-02", "codes": {"r1": "F1"}}])
+            validate_rotation_change(old, old + [{"date": "2027-01-02", "codes": {"r1": "F1"}}, {"date": "2027-01-09", "codes": {"f_mon": "F1"}}])
         self.assertTrue(validate_rotation_change(old, old + [{"date": "2027-01-03", "codes": {"r1": "F1"}}]))
 
     def test_diagnostic_january_mo(self):
@@ -47,3 +49,9 @@ class StrictRotationTests(unittest.TestCase):
         last = {"M1": 5, "M4": 6, "M10": 5, "M11": 5}
         with self.assertRaisesRegex(ValueError, r"MO.*02/01/2027.*Lecture : candidats compatibles = aucun"):
             plan_language(state, "MO", [date(2027, 1, 2)], lambda *args: codes, last, random.Random(1))
+
+    def test_january_transition_and_february(self):
+        prior = [{"date": "2027-01-30", "codes": {"r1": "F1"}}]
+        with self.assertRaises(ValueError):
+            validate_service_day_rotation([{"date": "2027-02-06", "codes": {"f_mon": "F1"}}], prior)
+        self.assertTrue(validate_service_day_rotation([{"date": "2027-02-07", "codes": {"f_mon": "F1"}}], prior))
