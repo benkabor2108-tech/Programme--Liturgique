@@ -1,9 +1,36 @@
 """Programmation bilingue du samedi soir et du dimanche, sans cumul sur un week-end."""
 from copy import deepcopy
-from datetime import timedelta
+from datetime import date, timedelta
 import random
 from history_protection import is_history_row_active
 
+
+
+def validate_service_day_rotation(rows, history=()):
+    """Contrôle chronologique individuel, sans modifier l'historique."""
+    last = {}
+    for row in sorted(history, key=lambda r: str(r.get("date", ""))):
+        if not is_history_row_active(row):
+            continue
+        day = date.fromisoformat(row["date"])
+        if day.weekday() not in (5, 6):
+            continue
+        for key in ("r1", "r2", "f_mon", "m_mon"):
+            code = (row.get("codes") or {}).get(key)
+            if code:
+                last[code] = day.weekday()
+    for row in sorted(rows, key=lambda r: r["date"]):
+        day = date.fromisoformat(row["date"])
+        if day.weekday() not in (5, 6):
+            continue
+        for key in ("r1", "r2", "f_mon", "m_mon"):
+            code = (row.get("codes") or {}).get(key)
+            if not code:
+                continue
+            if last.get(code) == day.weekday():
+                raise ValueError(f"Rotation samedi/dimanche non respectée : {code}, {day.isoformat()}.")
+            last[code] = day.weekday()
+    return True
 
 
 def validate_bilingual_rows(rows):
@@ -55,6 +82,16 @@ def generate_bilingual_weekends(state, year, month, refs, seed, sundays,
     existing = {row.get("date") for row in working.get("history", []) if is_history_row_active(row)}
     if existing.intersection(d.isoformat() for d in dates):
         raise ValueError("Une célébration de cette période est déjà publiée.")
+    prior = [row for row in working.get("history", [])
+             if is_history_row_active(row) and str(row.get("date", "")) < dates[0].isoformat()]
+    last_day = {}
+    for row in sorted(prior, key=lambda r: r["date"]):
+        day = date.fromisoformat(row["date"])
+        if day.weekday() in (5, 6):
+            for key in ("r1", "r2", "f_mon", "m_mon"):
+                code = (row.get("codes") or {}).get(key)
+                if code:
+                    last_day[code] = day.weekday()
     rng = random.Random(seed + year * 100 + month)
     rows = []
     previous_pairs = {frozenset(pair) for pair in working.get("reading_pairs", []) if len(pair) == 2}
@@ -82,6 +119,7 @@ def generate_bilingual_weekends(state, year, month, refs, seed, sundays,
                 available[lang] = [
                     c for c in programmable_codes(working, lang, sunday)
                     if c not in used_weekend
+                    and last_day.get(c) != service_day.weekday()
                 ]
                 if len(available[lang]) < 2:
                     raise ValueError(
@@ -136,6 +174,8 @@ def generate_bilingual_weekends(state, year, month, refs, seed, sundays,
             }
             rows.append(row)
             used_weekend.update(codes.values())
+            for code in codes.values():
+                last_day[code] = service_day.weekday()
             for role in ("r1", "r2"):
                 assign(working, codes[role], "LECTURE", service_day)
             for role in ("f_mon", "m_mon"):
@@ -145,5 +185,6 @@ def generate_bilingual_weekends(state, year, month, refs, seed, sundays,
             working["monition_pairs"].append([codes["f_mon"], codes["m_mon"]])
         working["next_first_language"] = "MO" if first == "FR" else "FR"
     validate_bilingual_rows(rows)
+    validate_service_day_rotation(rows, prior)
     working["history"].extend(deepcopy(rows))
     return rows, working
