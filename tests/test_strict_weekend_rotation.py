@@ -31,3 +31,12 @@ class StrictRotationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_service_day_rotation([{"date": "2027-01-02", "codes": {"f_mon": "F1"}}], prior)
         self.assertTrue(validate_service_day_rotation([{"date": "2027-01-03", "codes": {"f_mon": "F1"}}], prior))
+
+    def test_preserve_legacy_violations(self):
+        from bilingual_weekends import validate_rotation_change
+        old = [{"date": "2026-12-19", "codes": {"r1": "F1"}},
+               {"date": "2026-12-26", "codes": {"f_mon": "F1"}}]
+        self.assertTrue(validate_rotation_change(old, old))
+        with self.assertRaises(ValueError):
+            validate_rotation_change(old, old + [{"date": "2027-01-02", "codes": {"r1": "F1"}}])
+        self.assertTrue(validate_rotation_change(old, old + [{"date": "2027-01-03", "codes": {"r1": "F1"}}]))
