@@ -340,6 +340,8 @@ def save_remote_state(state):
                 if key:
                     grouped.setdefault(str(key), []).append(row)
             return grouped
+        from bilingual_weekends import validate_rotation_change
+        validate_rotation_change(remote_state.get("history", []), state.get("history", []))
         previous = grouped_history(remote_state)
         for key, weekend_rows in grouped_history(state).items():
             if len(weekend_rows) == 2:
@@ -352,7 +354,7 @@ def save_remote_state(state):
         st.session_state.supabase_conflict = True
         return False, "Conflit de révision : rechargez les données avant de sauvegarder."
     except (ValueError, KeyError) as exc:
-        return False, "Sauvegarde bloquée : langues incohérentes. " + str(exc)
+        return False, "Sauvegarde bloquée : règles de programmation non respectées. " + str(exc)
 
     except Exception as exc:
         return False, f"Vérification distante impossible : {exc}"
