@@ -106,7 +106,7 @@ def weekend_dates(sundays, year, month):
     return dates
 
 
-def plan_language(state, lang, dates, programmable_codes, last_day, rng):
+def plan_language(state, lang, dates, programmable_codes, last_day, rng, partner_plan=None):
     """Recherche avec retour arrière, sans relâcher les contraintes."""
     from itertools import product
     from functools import lru_cache
@@ -117,6 +117,10 @@ def plan_language(state, lang, dates, programmable_codes, last_day, rng):
                      state["people"][c].get("reading_count", 0) + state["people"][c].get("monition_count", 0),
                      state["people"][c].get("last_service") or "") for c in codes)
     tie = {c: rng.random() for c in codes}
+    historical_pairs = [
+        {frozenset(p) for p in state.get(key, []) if len(p) == 2}
+        for key in ("reading_pairs", "monition_pairs")
+    ]
     visits = 0
     deepest = [-1, '']
 
@@ -150,7 +154,15 @@ def plan_language(state, lang, dates, programmable_codes, last_day, rng):
                 deepest[:] = [i, f"{day.strftime('%d/%m/%Y')} ({'samedi' if day.weekday() == 5 else 'dimanche'}) : "
                               + describe("Lecture", readers) + " | "
                               + describe("Monition + P.U.", monitions)]
-        for reader, monition in product(readers, monitions):
+        pairs = [(r, m) for r, m in product(readers, monitions) if r != m]
+        if partner_plan is not None:
+            partners = partner_plan[day]
+            pairs.sort(key=lambda pair: (
+                sum(frozenset((c, partner)) in historical_pairs[k]
+                    for k, (c, partner) in enumerate(zip(pair, partners))),
+                sum(status[index[c]][2] for c in pair),
+            ))
+        for reader, monition in pairs:
             if reader == monition:
                 continue
             updated = list(status)
@@ -185,7 +197,10 @@ def generate_bilingual_weekends(state, year, month, refs, seed, sundays,
                 if code:
                     last_day[code] = day.weekday()
     rng = random.Random(seed + year * 100 + month)
-    plans = {lang: plan_language(working, lang, dates, programmable_codes, last_day, rng) for lang in ("FR", "MO")}
+    plans = {}
+    plans["FR"] = plan_language(working, "FR", dates, programmable_codes, last_day, rng)
+    plans["MO"] = plan_language(working, "MO", dates, programmable_codes, last_day, rng,
+                                partner_plan=plans["FR"])
     rows = []
     previous_pairs = {frozenset(pair) for pair in working.get("reading_pairs", []) if len(pair) == 2}
     # Continue alternation from the latest active published weekend, even across years.
