@@ -3629,6 +3629,7 @@ with attendance_tab:
                         else:
                             st.error(message)
 
+    st.divider()
     st.markdown("### 🗂️ Anciennes feuilles")
     attendance_items = []
     for key, sheet in (state.get("attendance", {}) or {}).items():
