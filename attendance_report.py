@@ -166,6 +166,11 @@ def attendance_pdf_bytes(state, year, month, generated_at=None):
         f"Cycle du {cycle_start.strftime('%d/%m/%Y')} au {cycle_end.strftime('%d/%m/%Y')}",
         note_style
     ))
+    eligible_count = sum(r["P+J"] >= 2 and r["statuses"].count("J") < 3 for r in rows)
+    summary = f"{len(rows)} lecteurs · {sum(r['lang']=='FR' for r in rows)} francophones · {sum(r['lang']=='MO' for r in rows)} mooréphones"
+    if enforced:
+        summary += f" · {eligible_count} éligibles · {len(rows)-eligible_count} non éligibles"
+    story.append(Paragraph(summary, note_style))
     story.append(Spacer(1, 3*mm))
 
     headers = [Paragraph("N°", head_style), Paragraph("Nom et prénom", head_style), Paragraph("Langue", head_style)]
