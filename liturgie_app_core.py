@@ -3421,6 +3421,8 @@ with members_tab:
 
 with attendance_tab:
     st.subheader("📋 Présences aux répétitions")
+    if st.session_state.get("attendance_save_notice"):
+        st.success(st.session_state.pop("attendance_save_notice"))
     st.caption(
         "P = Présent · J = absence justifiée (comptée comme présence) · "
         "A = absence non justifiée. Le programme du mois suivant utilise le cycle de présences clôturé le 15 : P + J ≥ 2 et moins de 3 J."
@@ -3478,17 +3480,21 @@ with attendance_tab:
                         code: ("" if value == "—" else value)
                         for code, value in current_statuses.items()
                     }
+                    candidate = deepcopy(state)
                     ok, message = save_attendance_sheet(
-                        state,
+                        candidate,
                         _current_saturday,
                         clean_statuses,
                         current_role(),
                     )
                     if ok:
-                        st.session_state.liturgie_state = state
-                        if persist(show_success=False):
-                            st.success(message)
+                        st.session_state.liturgie_state = candidate
+                        if persist(show_success=True):
+                            st.session_state.attendance_save_notice = message
                             st.rerun()
+                        else:
+                            st.session_state.liturgie_state = state
+                            st.warning("Saisie non sauvegardée : vérifiez la connexion avant de réessayer.")
                     else:
                         st.error(message)
             else:
@@ -3577,6 +3583,51 @@ with attendance_tab:
     st.dataframe(attendance_monthly_matrix_rows(state, target_year, target_month, eligibility), width="stretch", hide_index=True)
     with st.expander("Voir le détail des critères P / J / A"):
         st.dataframe(eligibility_rows, width="stretch", hide_index=True)
+
+    st.divider()
+    if IS_ADMIN:
+        with st.expander("Renseigner une feuille manquante du cycle", expanded=True):
+            missing_days = [reference_start + timedelta(days=i)
+                            for i in range((reference_end - reference_start).days + 1)
+                            if (reference_start + timedelta(days=i)).weekday() == 5
+                            and reference_start + timedelta(days=i) <= _now.date()
+                            and (reference_start + timedelta(days=i)).isoformat() not in state.get("attendance", {})]
+            if not missing_days:
+                st.info("Aucune feuille manquante pour ce cycle.")
+            else:
+                recovery_day = st.selectbox("Date manquante", missing_days,
+                    format_func=lambda d: d.strftime("%d/%m/%Y"), key="attendance_recovery_day")
+                recovery_key = recovery_day.isoformat()
+                with st.form("attendance_recovery_" + recovery_key, clear_on_submit=False):
+                    recovery_statuses = {}
+                    for code in member_codes(state):
+                        if state.get("active", {}).get(code, True):
+                            recovery_statuses[code] = st.radio(
+                                state.get("names", {}).get(code, code), ["—", "P", "J", "A"],
+                                horizontal=True, key="recovery_" + recovery_key + "_" + code)
+                    recovery_reason = st.text_input("Motif obligatoire de la saisie rétroactive")
+                    recovery_confirm = st.checkbox("Je confirme les statuts de cette feuille.")
+                    recovery_submit = st.form_submit_button("Enregistrer la feuille manquante")
+                if recovery_submit:
+                    if not recovery_confirm or not recovery_reason.strip():
+                        st.error("Motif et confirmation obligatoires.")
+                    elif recovery_day.isoformat() in state.get("attendance", {}):
+                        st.error("Cette feuille existe déjà. Utilisez la correction.")
+                    else:
+                        candidate = deepcopy(state)
+                        ok, message = save_attendance_sheet(candidate, recovery_day,
+                            recovery_statuses, current_role(), reason=recovery_reason)
+                        if ok:
+                            candidate["attendance_ignored"] = [k for k in candidate.get("attendance_ignored", []) if k != recovery_key]
+                            st.session_state.liturgie_state = candidate
+                            if persist(show_success=True):
+                                st.session_state.attendance_save_notice = message
+                                st.rerun()
+                            else:
+                                st.session_state.liturgie_state = state
+                                st.warning("Saisie non sauvegardée. Conservez les valeurs et vérifiez la connexion avant de réessayer.")
+                        else:
+                            st.error(message)
 
     st.divider()
     st.markdown("### 🗂️ Anciennes feuilles")
@@ -3670,18 +3721,22 @@ with attendance_tab:
                             code: ("" if value == "—" else value)
                             for code, value in corrected_statuses.items()
                         }
+                        candidate = deepcopy(state)
                         ok, message = save_attendance_sheet(
-                            state,
+                            candidate,
                             selected_day,
                             clean_statuses,
                             "principal",
                             reason=correction_reason,
                         )
                         if ok:
-                            st.session_state.liturgie_state = state
-                            if persist(show_success=False):
-                                st.success(message)
+                            st.session_state.liturgie_state = candidate
+                            if persist(show_success=True):
+                                st.session_state.attendance_save_notice = message
                                 st.rerun()
+                            else:
+                                st.session_state.liturgie_state = state
+                                st.warning("Saisie non sauvegardée : vérifiez la connexion avant de réessayer.")
                         else:
                             st.error(message)
         elif IS_ADJOINT and not attendance_is_open(selected_day, _now):
