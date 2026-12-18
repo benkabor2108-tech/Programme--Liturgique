@@ -13,7 +13,7 @@ PREVIEW = (ROOT / "whatsapp_reminder_preview.py").read_text(encoding="utf-8")
 class WhatsAppUiGuardTests(unittest.TestCase):
     def test_wrapper_preserves_version_override_and_reminder_preview(self):
         self.assertIn("APP_VERSION_OVERRIDE", WRAPPER)
-        self.assertIn("2026.10.23-persistant-supabase-v3.10.27-calendrier-verifie", WRAPPER)
+        self.assertIn("2026.12.18-v3.10.28-rotation-sauvegarde-pdf", WRAPPER)
         self.assertIn("reminder_preview_rows", WRAPPER)
 
     def test_streamlit_next_sunday_ignores_cancelled_history(self):
