@@ -168,7 +168,7 @@ class HistoryProtectionTests(unittest.TestCase):
 
     def test_visible_calendar_version_and_first_day_diagnostic(self):
         transformed = self.transformed_core_source()
-        self.assertIn("Version calendrier : 2026.10.23 / v3.10.27", transformed)
+        self.assertIn("Version calendrier : 2026.12.18 / v3.10.28", transformed)
         self.assertIn("month_sundays = weekend_service_days(year, month)", transformed)
         compile(transformed, "liturgie_app_core.py", "exec")
 
