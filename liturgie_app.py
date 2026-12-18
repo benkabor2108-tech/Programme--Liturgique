@@ -340,8 +340,18 @@ def save_remote_state(state):
                 if key:
                     grouped.setdefault(str(key), []).append(row)
             return grouped
-        from bilingual_weekends import validate_rotation_change
+        from bilingual_weekends import validate_rotation_change, validate_month_rotation
         validate_rotation_change(remote_state.get("history", []), state.get("history", []))
+        before = active_history_rows(remote_state.get("history", []))
+        after = active_history_rows(state.get("history", []))
+        changed_months = {str(r.get("liturgical_date", r.get("date", "")))[:7]
+                          for r in after if r not in before}
+        for month_key in sorted(changed_months):
+            if month_key >= "2027-01":
+                yy, mm = map(int, month_key.split("-"))
+                expected = {d.isoformat() for d in weekend_service_days(yy, mm)}
+                month_rows = [r for r in after if r.get("date") in expected]
+                validate_month_rotation(month_rows, after, expected, state, programmable_codes)
         previous = grouped_history(remote_state)
         for key, weekend_rows in grouped_history(state).items():
             if len(weekend_rows) == 2:
@@ -864,7 +874,7 @@ def full_fresh_start(state):
         '        month_sundays = sundays(year, month)\n',
         '''        month_sundays = weekend_service_days(year, month)
         st.info(
-            "Version calendrier : 2026.10.23 / v3.10.27 — "
+            "Version calendrier : 2026.12.18 / v3.10.28 — "
             f"{len(month_sundays)} célébration(s) prévues pour "
             f"{MONTHS[month - 1]} {year}. "
             "Première : "
@@ -969,12 +979,15 @@ def full_fresh_start(state):
         """                from bilingual_weekends import validate_bilingual_rows
                 validate_bilingual_rows(published_rows)
 """,
-        """                from bilingual_weekends import validate_month_rotation
+        """                from bilingual_weekends import validate_bilingual_rows, validate_month_rotation
                 _yy, _mm = map(int, selected_month.split("-"))
-                validate_month_rotation(
-                    published_rows, full_history,
-                    [d.isoformat() for d in weekend_service_days(_yy, _mm)],
-                )
+                if (_yy, _mm) >= (2027, 1):
+                    validate_month_rotation(
+                        published_rows, full_history,
+                        [d.isoformat() for d in weekend_service_days(_yy, _mm)],
+                    )
+                else:
+                    validate_bilingual_rows(published_rows)
 """,
         "contrôle du PDF publié",
     )
