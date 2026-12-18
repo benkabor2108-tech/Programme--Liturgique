@@ -104,6 +104,51 @@ def validate_bilingual_rows(rows):
             raise ValueError(f"Annonces non autorisées pour {row.get('date', '?')}.")
     return True
 
+def validate_month_rotation(rows, history, expected_dates=None, state=None, programmable_codes=None):
+    """Contrôle indépendant avant publication ou export d'un mois complet."""
+    rows = sorted(rows, key=lambda r: r["date"])
+    validate_bilingual_rows(rows)
+    if not rows:
+        raise ValueError("Programme vide.")
+    dates = [r["date"] for r in rows]
+    if len(set(dates)) != len(dates) or (expected_dates is not None and set(dates) != set(expected_dates)):
+        raise ValueError("Célébrations manquantes ou en double.")
+    prior = [r for r in history if is_history_row_active(r) and r.get("date", "") < dates[0]]
+    validate_service_day_rotation(rows, prior)
+    last_role = {}
+    used = {}
+    language = {}
+    for row in sorted(prior, key=lambda r: r["date"]) + rows:
+        current = row in rows
+        day = date.fromisoformat(row["date"])
+        weekend = (day + timedelta(days=1) if day.weekday() == 5 else day).isoformat()
+        if current:
+            first = row["codes"]["r1"][0]
+            if weekend in language and language[weekend] != first:
+                raise ValueError("Ordre des langues incohérent.")
+            language[weekend] = first
+        for key in ("r1", "r2", "f_mon", "m_mon"):
+            code = (row.get("codes") or {}).get(key)
+            if not code:
+                continue
+            role = "LECTURE" if key in ("r1", "r2") else "MONITION"
+            if current:
+                if last_role.get(code) == role:
+                    raise ValueError(f"Rotation des fonctions : {code}, {day}.")
+                if code in used.setdefault(weekend, set()):
+                    raise ValueError(f"Cumul sur le week-end : {code}, {weekend}.")
+                used[weekend].add(code)
+                if state is not None and programmable_codes is not None:
+                    lang = "FR" if code.startswith("F") else "MO"
+                    if code not in programmable_codes(state, lang, day):
+                        raise ValueError(f"Membre non programmable : {code}, {day}.")
+            last_role[code] = role
+    firsts = [language[k] for k in sorted(language)]
+    if any(a == b for a, b in zip(firsts, firsts[1:])):
+        raise ValueError("Alternance des langues entre weekends non respectée.")
+    return True
+
+
 def weekend_dates(sundays, year, month):
     dates = []
     for sunday in sundays(year, month):
@@ -266,7 +311,6 @@ def generate_bilingual_weekends(state, year, month, refs, seed, sundays,
             previous_pairs.add(frozenset((chosen["FR_read"], chosen["MO_read"])))
             working["monition_pairs"].append([codes["f_mon"], codes["m_mon"]])
         working["next_first_language"] = "MO" if first == "FR" else "FR"
-    validate_bilingual_rows(rows)
-    validate_service_day_rotation(rows, prior)
+    validate_month_rotation(rows, prior, [d.isoformat() for d in dates], state, programmable_codes)
     working["history"].extend(deepcopy(rows))
     return rows, working

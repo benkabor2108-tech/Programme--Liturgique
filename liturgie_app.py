@@ -39,7 +39,7 @@ from weekend_generation import (
     weekend_service_days,
 )
 
-APP_VERSION_OVERRIDE = "2026.10.23-persistant-supabase-v3.10.27-calendrier-verifie"
+APP_VERSION_OVERRIDE = "2026.12.18-v3.10.28-rotation-sauvegarde-pdf"
 CORE_PATH = Path(__file__).with_name("liturgie_app_core.py")
 
 
@@ -281,7 +281,7 @@ def _runtime_core_source():
     source = source.replace(
         raw_keys,
         '    for key in ["reading_cycle_seen", "reading_pairs", "monition_pairs", "next_first_language", '
-        '"history", "attendance", "attendance_ignored", "auth_security", "whatsapp_send_log", "whatsapp_automation_authorized", "liturgical_drafts", "audit_log"]:\n',
+        '"history", "program_drafts", "attendance", "attendance_ignored", "auth_security", "whatsapp_send_log", "whatsapp_automation_authorized", "liturgical_drafts", "audit_log"]:\n',
         1,
     )
 
@@ -340,8 +340,18 @@ def save_remote_state(state):
                 if key:
                     grouped.setdefault(str(key), []).append(row)
             return grouped
-        from bilingual_weekends import validate_rotation_change
+        from bilingual_weekends import validate_rotation_change, validate_month_rotation
         validate_rotation_change(remote_state.get("history", []), state.get("history", []))
+        before = active_history_rows(remote_state.get("history", []))
+        after = active_history_rows(state.get("history", []))
+        changed_months = {str(r.get("liturgical_date", r.get("date", "")))[:7]
+                          for r in after if r not in before}
+        for month_key in sorted(changed_months):
+            if month_key >= "2027-01":
+                yy, mm = map(int, month_key.split("-"))
+                expected = {d.isoformat() for d in weekend_service_days(yy, mm)}
+                month_rows = [r for r in after if r.get("date") in expected]
+                validate_month_rotation(month_rows, after, expected, state, programmable_codes)
         previous = grouped_history(remote_state)
         for key, weekend_rows in grouped_history(state).items():
             if len(weekend_rows) == 2:
@@ -403,7 +413,7 @@ def persist(show_success=False):
                 "Utilisez « Actualiser depuis Supabase » avant toute autre modification. "
                 "La sauvegarde refusée reste seulement dans cette session et n'a pas écrasé la base."
             )
-        elif show_success:
+        else:
             st.error(message)
     return ok
 ''' + source[persistence_end:]
@@ -864,7 +874,7 @@ def full_fresh_start(state):
         '        month_sundays = sundays(year, month)\n',
         '''        month_sundays = weekend_service_days(year, month)
         st.info(
-            "Version calendrier : 2026.10.23 / v3.10.27 — "
+            "Version calendrier : 2026.12.18 / v3.10.28 — "
             f"{len(month_sundays)} célébration(s) prévues pour "
             f"{MONTHS[month - 1]} {year}. "
             "Première : "
@@ -929,6 +939,78 @@ def full_fresh_start(state):
 ''',
         "masquer les exports d'un ancien programme incomplet",
     )
+
+    # La génération ne devient visible qu'après écriture confirmée.
+    source = _replace_once(
+        source,
+        """                st.session_state.liturgie_state = new_state
+                st.session_state.last_rows = rows
+                persist(show_success=False)
+                st.rerun()
+""",
+        """                st.session_state.liturgie_state = new_state
+                st.session_state.last_rows = []
+                if persist(show_success=True):
+                    st.session_state.last_rows = rows
+                    st.rerun()
+                else:
+                    st.session_state.liturgie_state = state
+""",
+        "publication seulement après sauvegarde",
+    )
+    # En cas d'échec d'archivage, restaurer l'état chargé et ne rien publier.
+    source = _replace_once(
+        source,
+        """                        if persist(show_success=False):
+                            st.success(_message)
+                            st.rerun()
+""",
+        """                        if persist(show_success=True):
+                            st.success(_message)
+                            st.rerun()
+                        else:
+                            st.session_state.liturgie_state = state
+""",
+        "archivage ciblé atomique",
+    )
+    # Le programme mensuel téléchargé doit correspondre à la rotation réelle.
+    source = _replace_once(
+        source,
+        """                from bilingual_weekends import validate_bilingual_rows
+                validate_bilingual_rows(published_rows)
+""",
+        """                from bilingual_weekends import validate_bilingual_rows, validate_month_rotation
+                _yy, _mm = map(int, selected_month.split("-"))
+                if (_yy, _mm) >= (2027, 1):
+                    validate_month_rotation(
+                        published_rows, full_history,
+                        [d.isoformat() for d in weekend_service_days(_yy, _mm)],
+                    )
+                else:
+                    validate_bilingual_rows(published_rows)
+""",
+        "contrôle du PDF publié",
+    )
+    # Empêcher l'ancien contenu local de se substituer à l'historique sauvegardé.
+    source = _replace_once(
+        source,
+        """            if _actual_days != _expected_days:
+""",
+        """            _saved_rows = [r for r in active_history_rows(state.get("history", []))
+                           if r.get("date") in _expected_days]
+            if (_actual_days != _expected_days or
+                sorted(_saved_rows, key=lambda r: r["date"]) !=
+                sorted(st.session_state.last_rows, key=lambda r: r["date"])):
+""",
+        "contrôle de cohérence de l'export local",
+    )
+    # Dix célébrations doivent tenir sur une page A4 paysage.
+    source = _replace_once(source, 'fontSize=8.8, leading=11.2, textColor=colors.HexColor("#23384B"),',
+                           'fontSize=8.4, leading=9.5, textColor=colors.HexColor("#23384B"),',
+                           "PDF dix lignes : interligne")
+    source = _replace_once(source, '("TOPPADDING", (0, 0), (-1, -1), 6),\n            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),',
+                           '("TOPPADDING", (0, 0), (-1, -1), 4),\n            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),',
+                           "PDF dix lignes : marges")
 
     return source
 
